@@ -51,6 +51,39 @@ Provision `grafana/safeline-block-alerts.json` through Grafana. The rule
 evaluates once a minute and fires at five distinct blocks against one site
 within five minutes. Notification receivers are configured separately in Grafana.
 
+## Region policies and automatic bans
+
+Open **访问策略** in the management console, or use
+`sudo safeline-policyctl {sites|config|apply CONFIG.json|bans|unban SITE IP}`.
+A site's country list can allow or deny matches in observe or enforcement
+mode. The lookup uses the same local DB-IP MMDB format as the map. Private
+addresses, exempt CIDRs, and unknown countries pass the region check.
+
+Temporary bans use native SafeLine block events. A selected rule ID can trigger
+immediately, or distinct events can reach a threshold in the configured time
+window. Ban duration and site/global scope are independent. The detector's
+socket IP is used for event attribution. The policy's own denials do not
+become additional attack events. The default observes detector blocks only,
+after five events in five minutes, with a suggested one-hour ban. Geo
+policies start empty. Observe mode does not activate stored proposals.
+
+Install the service, feed timer and Nginx include files from `access-policy/`.
+The management server requires `SAFELINE_ACCESS_POLICY_SOCKET` pointing to the
+private administrative socket. Tengine uses a separate check-only socket.
+If the local policy service is unavailable, the Nginx hook allows the
+request through to the usual SafeLine protection. The feed needs the native
+read-only database account. Read its logs with
+`journalctl -u safeline-access-policy -u safeline-access-policy-feed`.
+
+## Official detector releases
+
+`official-updates/check_detector.py` resolves the latest stable release
+published by Chaitin and compares the platform-specific image config digest
+with the running detector. The installed timer stages a different official
+image by digest and leaves activation for isolated compatibility checks
+against the existing rules, routing and event collector. Inspect
+`/var/lib/safeline-detector-update/status.json` and the service journal.
+
 ## Optional request details for individual sites
 
 The `http-audit` module is a socket-activated reverse proxy. Set

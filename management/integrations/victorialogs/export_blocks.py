@@ -31,7 +31,7 @@ def blocks(container, password, stream, first, end):
             'id', id, 'created_at', created_at, 'event_time', "timestamp",
             'event_id', left(event_id, 128), 'host', left(host, 255),
             'port', dst_port, 'site_uuid', left(site_uuid, 128),
-            'src_ip', left(src_ip, 64), 'risk_level', risk_level,
+            'src_ip', left(src_ip, 64), 'socket_ip', left(socket_ip, 64), 'risk_level', risk_level,
             'attack_type', attack_type, 'rule_id', left(rule_id, 128)
         ) FROM public.{table}
         WHERE action = 1 AND created_at <= {end}

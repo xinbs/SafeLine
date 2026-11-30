@@ -1,0 +1,15 @@
+[Unit]
+Description=Check the official SafeLine detector release and download a candidate
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+StateDirectory=safeline-detector-update
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 /usr/local/lib/safeline-detector-update/check_detector.py --status /var/lib/safeline-detector-update/status.json --stage
+TimeoutStartSec=6min
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes

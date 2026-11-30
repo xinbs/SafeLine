@@ -11,12 +11,15 @@ server {
     %s
     %s
     %s
+    set $safeline_policy_site "%d";
+    include /etc/nginx/access-policy/server/*.conf;
     location = /forbidden_page {
         internal;
         root /etc/nginx/forbidden_pages;
         try_files /custom_forbidden_page.html /default_forbidden_page.html =403;
     }
     location ^~ / {
+        include /etc/nginx/access-policy/location/*.conf;
         proxy_pass %s://%s;
         include proxy_params;
 %s        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

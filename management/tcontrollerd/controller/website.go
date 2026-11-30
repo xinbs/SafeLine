@@ -118,7 +118,7 @@ func generateNginxConfig(website *model.WebsiteConfig) (string, error) {
 	}
 
 	upstreamName := fmt.Sprintf(backendTpl, website.Id)
-	nginxConfig := strings.TrimSpace(fmt.Sprintf(nginxConfigTpl, upstreamName, upstreamAddr, serverListen, serverName, sslCertFilename, sslCertKeyFilename, scheme, upstreamName, upstreamProxyConfig(website), website.Id, website.Id))
+	nginxConfig := strings.TrimSpace(fmt.Sprintf(nginxConfigTpl, upstreamName, upstreamAddr, serverListen, serverName, sslCertFilename, sslCertKeyFilename, website.Id, scheme, upstreamName, upstreamProxyConfig(website), website.Id, website.Id))
 	return nginxConfig, nil
 }
 

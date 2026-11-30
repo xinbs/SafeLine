@@ -14,6 +14,9 @@ const groupForm = byID("group-form");
 const deleteForm = byID("delete-form");
 const blockPageForm = byID("block-page-form");
 const blockPageDialog = byID("block-page-dialog");
+const policyForm = byID("access-policy-form");
+const policyDialog = byID("access-policy-dialog");
+let policySettings, policySite;
 const dialogs = [...document.querySelectorAll("dialog")];
 const fieldNames = {src_ip: "源 IP", host: "域名", uri: "访问路径"};
 const operators = {
@@ -111,6 +114,8 @@ function showLogin(message = "", focus = true) {
   byID("logs-link").removeAttribute("href");
   document.querySelector("[data-view=events]").hidden = true;
   byID("block-page-open").hidden = true;
+  byID("access-policy-open").hidden = true;
+  policySettings = null;
   byID("event-detail").replaceChildren();
   state.eventDetailRequest++;
   byID("logout").hidden = true;
@@ -144,6 +149,7 @@ function showWorkspace() {
     if (!state.authenticated || !config) return;
     document.querySelector("[data-view=events]").hidden = !config.native_logs_enabled;
     byID("block-page-open").hidden = !config.block_page_enabled;
+    byID("access-policy-open").hidden = !config.access_policy_enabled;
     if (!config.logs_url) return;
     try {
       const url = new URL(config.logs_url);
@@ -209,6 +215,141 @@ blockPageForm.addEventListener("submit", (event) => {
 });
 
 byID("block-page-reset").addEventListener("click", () => updateBlockPage("DELETE"));
+
+const policyFields = policyForm.elements;
+const policyStatus = byID("access-policy-status");
+const policyError = policyForm.querySelector("[data-error]");
+const policyList = (value) => [...new Set(value.split(/[\s,，]+/).filter(Boolean))];
+
+function setGeoFields(site) {
+  policySite = site;
+  const region = policySettings.geo?.[site];
+  policyFields.geo_mode.value = region?.mode || "";
+  policyFields.geo_enforce.value = String(Boolean(region?.enforce));
+  policyFields.countries.value = (region?.countries || []).join(", ");
+}
+
+function saveGeoFields() {
+  if (!policySite) return;
+  if (!policyFields.geo_mode.value) {
+    delete policySettings.geo[policySite];
+    return;
+  }
+  policySettings.geo[policySite] = {
+    mode: policyFields.geo_mode.value,
+    countries: policyList(policyFields.countries.value.toUpperCase()),
+    enforce: policyFields.geo_enforce.value === "true",
+  };
+}
+
+policyFields.site.addEventListener("change", () => {
+  saveGeoFields();
+  setGeoFields(policyFields.site.value);
+});
+
+async function policySites() {
+  const sites = [];
+  for (let page = 1; ; page++) {
+    const response = await api("/api/Website?" + new URLSearchParams({page, page_size: 100}));
+    const rows = response?.data || [];
+    sites.push(...rows);
+    if (!rows.length || sites.length >= response.total) return sites;
+  }
+}
+
+async function refreshPolicyBans() {
+  const bans = await api("/api/AccessPolicy/Bans");
+  if (!policyDialog.open) return;
+  const items = (bans || []).map(({site, ip, expires, reason, observed}) => {
+    const row = node("li");
+    const scope = site === "*" ? "全部站点" : "站点 " + site;
+    row.append(node("span", ip + " · " + scope + " · " +
+      eventDate.format(new Date(expires * 1000)) + " · " + (observed ? "观察 " : "") + reason + " "));
+    row.append(button("解除", async (event) => {
+      const control = event.currentTarget;
+      control.disabled = true;
+      try {
+        await api("/api/AccessPolicy/Bans", {method: "DELETE", body: {site, ip}});
+        await refreshPolicyBans();
+      } catch (error) {
+        showNotice(error.message, policyError);
+      } finally {
+        control.disabled = false;
+      }
+    }, "row-action"));
+    return row;
+  });
+  byID("access-policy-bans").replaceChildren(...(items.length ? items : [node("li", "暂无封禁记录")]));
+}
+
+byID("access-policy-open").addEventListener("click", async () => {
+  policySettings = null;
+  byID("access-policy-settings").hidden = true;
+  byID("access-policy-save").hidden = true;
+  showNotice("", policyError);
+  policyStatus.textContent = "正在读取访问策略…";
+  policyDialog.showModal();
+  setBusy(policyForm, true);
+  try {
+    const [config, sites] = await Promise.all([api("/api/AccessPolicy"), policySites()]);
+    if (!policyDialog.open) return;
+    policySettings = {...config, geo: config.geo || {}};
+    policyFields.site.replaceChildren(...sites.map((site) => {
+      const option = node("option", (site.server_names || []).join(", ") + " · " + (site.ports || []).join(", "));
+      option.value = site.id;
+      return option;
+    }));
+    setGeoFields(policyFields.site.value);
+    const auto = config.auto_ban;
+    policyFields.auto_mode.value = auto.mode;
+    policyFields.scope.value = auto.scope;
+    policyFields.threshold.value = auto.threshold;
+    policyFields.window.value = auto.window_seconds;
+    policyFields.duration.value = auto.ban_seconds;
+    policyFields.count_detect.checked = (auto.count_streams || []).includes("detect");
+    policyFields.count_rule.checked = (auto.count_streams || []).includes("rule");
+    policyFields.trigger_rules.value = (auto.trigger_rules || []).join("\n");
+    policyFields.exempt.value = (config.exempt_cidrs || []).join("\n");
+    byID("access-policy-settings").hidden = false;
+    byID("access-policy-save").hidden = false;
+    policyStatus.textContent = "";
+    await refreshPolicyBans();
+  } catch (error) {
+    policyStatus.textContent = "";
+    if (policyDialog.open) showNotice(error.message, policyError);
+  } finally {
+    setBusy(policyForm, false);
+  }
+});
+
+policyForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!policySettings || policyForm.getAttribute("aria-busy") === "true") return;
+  saveGeoFields();
+  const body = {
+    geo: policySettings.geo,
+    exempt_cidrs: policyList(policyFields.exempt.value),
+    auto_ban: {
+      mode: policyFields.auto_mode.value, scope: policyFields.scope.value,
+      threshold: Number(policyFields.threshold.value),
+      window_seconds: Number(policyFields.window.value),
+      ban_seconds: Number(policyFields.duration.value),
+      count_streams: ["detect", "rule"].filter((stream) => policyFields["count_" + stream].checked),
+      trigger_rules: [...new Set(policyFields.trigger_rules.value.split("\n").map((item) => item.trim()).filter(Boolean))],
+    },
+  };
+  showNotice("", policyError);
+  setBusy(policyForm, true);
+  try {
+    policySettings = await api("/api/AccessPolicy", {method: "PUT", body});
+    policyStatus.textContent = "访问策略已保存。";
+    await refreshPolicyBans();
+  } catch (error) {
+    if (policyDialog.open) showNotice(error.message, policyError);
+  } finally {
+    setBusy(policyForm, false);
+  }
+});
 
 byID("login-form").addEventListener("submit", async (event) => {
   event.preventDefault();

@@ -53,6 +53,7 @@
         <button type="button" data-view="groups">IP 组</button>
         <button type="button" data-view="events" hidden>防护事件</button>
         <button type="button" id="block-page-open" hidden>拦截页</button>
+        <button type="button" id="access-policy-open" hidden>访问策略</button>
         <a id="logs-link" target="_blank" rel="noopener noreferrer" hidden>访问日志 <span aria-hidden="true">↗</span></a>
       </nav>
 
@@ -181,6 +182,53 @@
         <div class="dialog-actions">
           <button data-close type="button" autofocus>取消</button>
           <button class="danger" type="submit">确认删除</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="access-policy-dialog" aria-labelledby="access-policy-title">
+      <form id="access-policy-form">
+        <h2 id="access-policy-title">访问策略</h2>
+        <p id="access-policy-status" class="muted" role="status"></p>
+        <div id="access-policy-settings" hidden>
+          <fieldset class="fields">
+            <legend>地区限制</legend>
+            <label class="full">站点<select name="site"></select></label>
+            <label>名单类型
+              <select name="geo_mode"><option value="">关闭</option><option value="deny">拦截名单地区</option><option value="allow">只允许名单地区</option></select>
+            </label>
+            <label>执行方式
+              <select name="geo_enforce"><option value="false">观察</option><option value="true">拦截</option></select>
+            </label>
+            <label class="full">国家或地区代码<input name="countries" placeholder="CN, SG"></label>
+          </fieldset>
+          <fieldset class="fields">
+            <legend>自动封禁</legend>
+            <label>执行方式
+              <select name="auto_mode"><option value="off">关闭</option><option value="observe">观察</option><option value="enforce">拦截</option></select>
+            </label>
+            <label>封禁范围
+              <select name="scope"><option value="site">命中站点</option><option value="global">全部站点</option></select>
+            </label>
+            <label>触发次数<input name="threshold" type="number" min="1" max="1000" required></label>
+            <label>统计窗口（秒）<input name="window" type="number" min="1" max="86400" required></label>
+            <label>封禁时长（秒）<input name="duration" type="number" min="1" max="2592000" required></label>
+            <div>
+              <label class="check"><input type="checkbox" name="count_detect">统计检测引擎拦截</label>
+              <label class="check"><input type="checkbox" name="count_rule">统计自定义规则拦截</label>
+            </div>
+            <label class="full">命中即封禁的规则 ID<textarea name="trigger_rules" rows="2" placeholder="每行一个 ID"></textarea></label>
+            <label class="full">豁免地址段<textarea name="exempt" rows="2" placeholder="每行一个 CIDR"></textarea></label>
+          </fieldset>
+          <fieldset>
+            <legend>当前封禁</legend>
+            <ul id="access-policy-bans"></ul>
+          </fieldset>
+        </div>
+        <p class="notice" data-error role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button data-close type="button">关闭</button>
+          <button id="access-policy-save" type="submit" class="primary" hidden>保存</button>
         </div>
       </form>
     </dialog>

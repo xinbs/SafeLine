@@ -207,7 +207,8 @@ func main() {
 		logger.Error(err)
 	}
 	blockPageEnabled := api.RegisterBlockPage(limitedRouters, os.Getenv("SAFELINE_BLOCK_PAGE_FILE"))
-	console.Register(r, limitedRouters, os.Getenv("SAFELINE_CONSOLE_LOGS_URL"), nativeLogsEnabled, blockPageEnabled)
+	accessPolicyEnabled := api.RegisterAccessPolicy(limitedRouters, os.Getenv("SAFELINE_ACCESS_POLICY_SOCKET"))
+	console.Register(r, limitedRouters, os.Getenv("SAFELINE_CONSOLE_LOGS_URL"), nativeLogsEnabled, blockPageEnabled, accessPolicyEnabled)
 
 	limitedRouters.GET(api.User, api.GetUser)
 

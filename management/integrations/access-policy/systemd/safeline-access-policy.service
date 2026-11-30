@@ -1,0 +1,25 @@
+[Unit]
+Description=SafeLine regional policy and temporary IP bans
+After=network.target
+
+[Service]
+Type=simple
+RuntimeDirectory=safeline-access-policy
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+StateDirectory=safeline-access-policy
+StateDirectoryMode=0700
+ExecStart=/usr/local/bin/safeline-access-policy -admin /run/safeline-access-policy/admin.sock -check /data/safeline-selfbuild/state/nginx/access-policy/check.sock -state-dir /var/lib/safeline-access-policy -mmdb /data/safeline-selfbuild/access-policy/dbip.mmdb
+Restart=on-failure
+RestartSec=2s
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+ReadWritePaths=/data/safeline-selfbuild/state/nginx/access-policy
+MemoryMax=192M
+
+[Install]
+WantedBy=multi-user.target

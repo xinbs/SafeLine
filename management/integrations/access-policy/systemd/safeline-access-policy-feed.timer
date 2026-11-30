@@ -1,0 +1,10 @@
+[Unit]
+Description=Poll native SafeLine events for automatic IP bans
+
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=10s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily SafeLine detector update check
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
