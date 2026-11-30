@@ -1,0 +1,56 @@
+{
+  "apiVersion": 1,
+  "groups": [
+    {
+      "orgId": 1,
+      "name": "SafeLine blocks",
+      "folder": "SafeLine",
+      "interval": "1m",
+      "rules": [
+        {
+          "uid": "safeline-repeated-blocks",
+          "title": "雷池站点拦截频率",
+          "condition": "B",
+          "data": [
+            {
+              "refId": "A",
+              "queryType": "stats",
+              "relativeTimeRange": {"from": 300, "to": 0},
+              "datasourceUid": "local-victorialogs",
+              "model": {
+                "refId": "A",
+                "queryType": "stats",
+                "datasource": {
+                  "type": "victoriametrics-logs-datasource",
+                  "uid": "local-victorialogs"
+                },
+                "expr": "{app=\"safeline_block\"} NOT site_uuid:=\"\" | stats by (site_uuid) count_uniq(event_key) as blocks"
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "relativeTimeRange": {"from": 0, "to": 0},
+              "model": {
+                "refId": "B",
+                "datasource": {"type": "__expr__", "uid": "__expr__"},
+                "type": "math",
+                "expression": "$A >= 5"
+              }
+            }
+          ],
+          "dashboardUid": "safeline-878-access",
+          "panelId": 1007,
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "for": "0s",
+          "annotations": {
+            "summary": "有站点在 5 分钟内被雷池拦截至少 5 次",
+            "description": "根据雷池原生拦截记录的事件 ID 去重。站点 ID 为 {{ $labels.site_uuid }}。"
+          },
+          "labels": {"service": "safeline", "severity": "warning"}
+        }
+      ]
+    }
+  ]
+}
