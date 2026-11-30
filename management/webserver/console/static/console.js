@@ -12,6 +12,8 @@ const siteForm = byID("site-form");
 const ruleForm = byID("rule-form");
 const groupForm = byID("group-form");
 const deleteForm = byID("delete-form");
+const blockPageForm = byID("block-page-form");
+const blockPageDialog = byID("block-page-dialog");
 const dialogs = [...document.querySelectorAll("dialog")];
 const fieldNames = {src_ip: "源 IP", host: "域名", uri: "访问路径"};
 const operators = {
@@ -108,6 +110,7 @@ function showLogin(message = "", focus = true) {
   byID("logs-link").hidden = true;
   byID("logs-link").removeAttribute("href");
   document.querySelector("[data-view=events]").hidden = true;
+  byID("block-page-open").hidden = true;
   byID("event-detail").replaceChildren();
   state.eventDetailRequest++;
   byID("logout").hidden = true;
@@ -117,7 +120,7 @@ function showLogin(message = "", focus = true) {
   byID("setup").open = false;
   byID("login-form").reset();
   for (const dialog of dialogs) if (dialog.open) dialog.close();
-  for (const form of [siteForm, ruleForm, groupForm, deleteForm]) form.reset();
+  for (const form of [siteForm, ruleForm, groupForm, deleteForm, blockPageForm]) form.reset();
   byID("conditions").replaceChildren();
   state.site = null;
   state.rule = null;
@@ -140,6 +143,7 @@ function showWorkspace() {
   api("/api/Console").then((config) => {
     if (!state.authenticated || !config) return;
     document.querySelector("[data-view=events]").hidden = !config.native_logs_enabled;
+    byID("block-page-open").hidden = !config.block_page_enabled;
     if (!config.logs_url) return;
     try {
       const url = new URL(config.logs_url);
@@ -152,6 +156,59 @@ function showWorkspace() {
     }
   }).catch(() => {});
 }
+
+function renderBlockPage(page) {
+  blockPageForm.elements.title.value = page.title;
+  blockPageForm.elements.message.value = page.message;
+  byID("block-page-status").textContent = page.enabled
+    ? "所有站点的雷池拦截已使用自定义提示。"
+    : "正在使用雷池默认拦截页。保存后将应用到所有站点。";
+  byID("block-page-reset").disabled = !page.enabled;
+}
+
+async function updateBlockPage(method, body) {
+  const errorBox = blockPageForm.querySelector("[data-error]");
+  const inputs = blockPageForm.querySelectorAll("input,textarea");
+  showNotice("", errorBox);
+  setBusy(blockPageForm, true);
+  for (const field of inputs) field.disabled = true;
+  let settings;
+  try {
+    settings = await api("/api/BlockPage", {method, body});
+  } catch (error) {
+    if (blockPageDialog.open) {
+      showNotice(error.message, errorBox);
+      if (method === "GET") byID("block-page-status").textContent = "";
+    }
+  } finally {
+    setBusy(blockPageForm, false);
+    if (settings && blockPageDialog.open) renderBlockPage(settings);
+    const allowEdit = Boolean(settings) || method !== "GET";
+    for (const field of blockPageForm.querySelectorAll("input,textarea,[type=submit]")) {
+      field.disabled = !allowEdit;
+    }
+    if (!allowEdit) byID("block-page-reset").disabled = true;
+  }
+}
+
+byID("block-page-open").addEventListener("click", () => {
+  if (blockPageForm.getAttribute("aria-busy") === "true") return;
+  blockPageForm.reset();
+  byID("block-page-status").textContent = "正在读取拦截页设置…";
+  blockPageDialog.showModal();
+  updateBlockPage("GET");
+});
+
+blockPageForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (blockPageForm.getAttribute("aria-busy") === "true") return;
+  updateBlockPage("PUT", {
+    title: blockPageForm.elements.title.value,
+    message: blockPageForm.elements.message.value,
+  });
+});
+
+byID("block-page-reset").addEventListener("click", () => updateBlockPage("DELETE"));
 
 byID("login-form").addEventListener("submit", async (event) => {
   event.preventDefault();

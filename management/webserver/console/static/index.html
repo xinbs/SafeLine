@@ -52,6 +52,7 @@
         <button type="button" data-view="rules">防护规则</button>
         <button type="button" data-view="groups">IP 组</button>
         <button type="button" data-view="events" hidden>防护事件</button>
+        <button type="button" id="block-page-open" hidden>拦截页</button>
         <a id="logs-link" target="_blank" rel="noopener noreferrer" hidden>访问日志 <span aria-hidden="true">↗</span></a>
       </nav>
 
@@ -180,6 +181,23 @@
         <div class="dialog-actions">
           <button data-close type="button" autofocus>取消</button>
           <button class="danger" type="submit">确认删除</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="block-page-dialog" aria-labelledby="block-page-title">
+      <form id="block-page-form">
+        <h2 id="block-page-title">自定义拦截页</h2>
+        <p class="muted" id="block-page-status" role="status"></p>
+        <div class="fields">
+          <label class="full">标题<input name="title" maxlength="80" required></label>
+          <label class="full">提示文字<textarea name="message" rows="4" maxlength="300" required></textarea></label>
+        </div>
+        <p class="notice" data-error role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button type="button" data-close>关闭</button>
+          <button type="button" id="block-page-reset">恢复默认</button>
+          <button type="submit" class="primary">保存并启用</button>
         </div>
       </form>
     </dialog>

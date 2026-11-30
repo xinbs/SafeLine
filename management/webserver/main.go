@@ -206,7 +206,8 @@ func main() {
 	if err != nil {
 		logger.Error(err)
 	}
-	console.Register(r, limitedRouters, os.Getenv("SAFELINE_CONSOLE_LOGS_URL"), nativeLogsEnabled)
+	blockPageEnabled := api.RegisterBlockPage(limitedRouters, os.Getenv("SAFELINE_BLOCK_PAGE_FILE"))
+	console.Register(r, limitedRouters, os.Getenv("SAFELINE_CONSOLE_LOGS_URL"), nativeLogsEnabled, blockPageEnabled)
 
 	limitedRouters.GET(api.User, api.GetUser)
 

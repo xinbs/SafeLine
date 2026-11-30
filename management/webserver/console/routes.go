@@ -14,7 +14,7 @@ var assets embed.FS
 
 // Register serves the same-origin console. It uses the existing authenticated
 // APIs, and the console config lists which optional log views are enabled.
-func Register(r *gin.Engine, authenticated *gin.RouterGroup, logsURL string, nativeLogsEnabled bool) {
+func Register(r *gin.Engine, authenticated *gin.RouterGroup, logsURL string, nativeLogsEnabled, blockPageEnabled bool) {
 	r.GET("/", serve("index.html", "text/html; charset=utf-8"))
 	r.GET("/console/console.js", serve("console.js", "text/javascript; charset=utf-8"))
 	r.GET("/console/console.css", serve("console.css", "text/css; charset=utf-8"))
@@ -22,7 +22,8 @@ func Register(r *gin.Engine, authenticated *gin.RouterGroup, logsURL string, nat
 	logsURL = validLogsURL(logsURL)
 	authenticated.GET("/Console", func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
-		c.JSON(http.StatusOK, gin.H{"data": gin.H{"logs_url": logsURL, "native_logs_enabled": nativeLogsEnabled}})
+		c.JSON(http.StatusOK, gin.H{"data": gin.H{"logs_url": logsURL, "native_logs_enabled": nativeLogsEnabled,
+			"block_page_enabled": blockPageEnabled}})
 	})
 }
 

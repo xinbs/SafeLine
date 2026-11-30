@@ -14,7 +14,7 @@ server {
     location = /forbidden_page {
         internal;
         root /etc/nginx/forbidden_pages;
-        try_files /default_forbidden_page.html =403;
+        try_files /custom_forbidden_page.html /default_forbidden_page.html =403;
     }
     location ^~ / {
         proxy_pass %s://%s;
