@@ -12,7 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"chaitin.cn/dev/go/log"
+	"github.com/sirupsen/logrus"
 
 	"chaitin.cn/patronus/safeline-2/management/webserver/api/response"
 	"chaitin.cn/patronus/safeline-2/management/webserver/model"
@@ -155,7 +155,7 @@ func PostFalsePositives(c *gin.Context) {
 
 	data, err := json.Marshal(jsonData)
 	if err != nil {
-		log.Warn(err)
+		logrus.Warn(err)
 		response.Success(c, nil)
 		return
 	}
@@ -166,7 +166,7 @@ func PostFalsePositives(c *gin.Context) {
 
 	rsp, err := pkg.DoPostTelemetry(client, addr, reader)
 	if err != nil {
-		log.Warn(err)
+		logrus.Warn(err)
 		response.Success(c, nil)
 		return
 	}
@@ -175,7 +175,7 @@ func PostFalsePositives(c *gin.Context) {
 	defer rsp.Body.Close()
 
 	if rsp.StatusCode != http.StatusOK && rsp.StatusCode != http.StatusCreated {
-		log.Warn(fmt.Sprintf("Transfer telemetry failed, status code = %d", rsp.StatusCode), err)
+		logrus.Warn(fmt.Sprintf("Transfer telemetry failed, status code = %d", rsp.StatusCode), err)
 		response.Success(c, nil)
 		return
 	}

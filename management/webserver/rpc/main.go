@@ -6,9 +6,10 @@ import (
 
 	"google.golang.org/grpc"
 
-	"chaitin.cn/dev/go/errors"
-	"chaitin.cn/dev/go/log"
+	"github.com/pkg/errors"
+
 	"chaitin.cn/patronus/safeline-2/management/webserver/pkg/config"
+	"chaitin.cn/patronus/safeline-2/management/webserver/pkg/log"
 	pb "chaitin.cn/patronus/safeline-2/management/webserver/proto/website"
 )
 

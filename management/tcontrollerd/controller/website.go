@@ -12,7 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"chaitin.cn/dev/go/errors"
+	"github.com/pkg/errors"
+
 	"chaitin.cn/patronus/safeline-2/management/tcontrollerd/model"
 	"chaitin.cn/patronus/safeline-2/management/tcontrollerd/pkg/ngcmd"
 	pb "chaitin.cn/patronus/safeline-2/management/tcontrollerd/proto/website"
@@ -34,6 +35,8 @@ const (
 	// nginxCertsPath is the directory the ssl_certificate templates below point
 	// at; certificate file names have to stay inside it.
 	nginxCertsPath = "/etc/nginx/certs"
+	nginxTrustPath = "/etc/nginx/trust"
+	systemTrustCA  = "/etc/ssl/certs/ca-certificates.crt"
 
 	HttpsScheme      = "https"
 	DefaultHttpsPort = "443"
@@ -63,10 +66,16 @@ func generateNginxConfig(website *model.WebsiteConfig) (string, error) {
 			scheme = urlInfo.Scheme
 		}
 	}
+	if err := validateUpstreamTLS(website); err != nil {
+		return "", err
+	}
 
 	sslFlag := ""
 	sslCertFilename := ""
 	sslCertKeyFilename := ""
+	if (website.CertFilename == "") != (website.KeyFilename == "") {
+		return "", fmt.Errorf("site certificate and key must be configured together")
+	}
 	if website.KeyFilename != "" && website.CertFilename != "" {
 		for _, filename := range []string{website.CertFilename, website.KeyFilename} {
 			if err := validateCertFilename(filename); err != nil {
@@ -109,8 +118,31 @@ func generateNginxConfig(website *model.WebsiteConfig) (string, error) {
 	}
 
 	upstreamName := fmt.Sprintf(backendTpl, website.Id)
-	nginxConfig := strings.TrimSpace(fmt.Sprintf(nginxConfigTpl, upstreamName, upstreamAddr, serverListen, serverName, sslCertFilename, sslCertKeyFilename, scheme, upstreamName, website.Id))
+	nginxConfig := strings.TrimSpace(fmt.Sprintf(nginxConfigTpl, upstreamName, upstreamAddr, serverListen, serverName, sslCertFilename, sslCertKeyFilename, scheme, upstreamName, upstreamProxyConfig(website), website.Id, website.Id))
 	return nginxConfig, nil
+}
+
+func upstreamProxyConfig(website *model.WebsiteConfig) string {
+	var directives strings.Builder
+	if website.DirectOriginProxy {
+		directives.WriteString(directOriginProxyDirectives)
+	}
+	if website.UpstreamTLSServerName != "" {
+		directives.WriteString("        proxy_ssl_server_name on;\n")
+		fmt.Fprintf(&directives, "        proxy_ssl_name %s;\n", website.UpstreamTLSServerName)
+	}
+	if website.UpstreamTLSVerify {
+		caPath := systemTrustCA
+		if website.UpstreamTLSCAFilename != "" {
+			caPath = filepath.Join(nginxTrustPath, website.UpstreamTLSCAFilename)
+		}
+		directives.WriteString("        proxy_ssl_verify on;\n")
+		fmt.Fprintf(&directives, "        proxy_ssl_trusted_certificate %s;\n", caPath)
+		if website.UpstreamTLSVerifyDepth != nil {
+			fmt.Fprintf(&directives, "        proxy_ssl_verify_depth %d;\n", *website.UpstreamTLSVerifyDepth)
+		}
+	}
+	return directives.String()
 }
 
 func nginxTestAndReload() error {

@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"chaitin.cn/dev/go/settings"
+	"gopkg.in/yaml.v3"
 )
 
 var (
@@ -35,32 +35,24 @@ func CertDir() string {
 }
 
 func InitConfigs(configFilePath string) error {
-	s, err := settings.New(configFilePath)
+	data, err := os.ReadFile(configFilePath)
 	if err != nil {
 		return err
 	}
 
-	if err = GlobalConfig.Log.Load(s); err != nil {
-		return err
-	}
-
-	if err := s.Unmarshal("mgt_addr", &GlobalConfig.MgtWebserver); err != nil {
+	cfg := DefaultGlobalConfig()
+	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		return err
 	}
 
 	if v, ok := os.LookupEnv("MGT_ADDR"); ok {
-		GlobalConfig.MgtWebserver = v
-	}
-
-	// The token file is optional in the configuration file: the default is
-	// where the management server puts it.
-	if err := s.Unmarshal("mgt_token_file", &GlobalConfig.MgtTokenFile); err != nil {
-		return err
+		cfg.MgtWebserver = v
 	}
 
 	if v, ok := os.LookupEnv("MGT_TOKEN_FILE"); ok {
-		GlobalConfig.MgtTokenFile = v
+		cfg.MgtTokenFile = v
 	}
 
+	GlobalConfig = cfg
 	return nil
 }

@@ -8,7 +8,8 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
 
-	"chaitin.cn/dev/go/errors"
+	"github.com/pkg/errors"
+
 	"chaitin.cn/patronus/safeline-2/management/tcontrollerd/pkg/config"
 	"chaitin.cn/patronus/safeline-2/management/tcontrollerd/pkg/log"
 	pb "chaitin.cn/patronus/safeline-2/management/tcontrollerd/proto/website"

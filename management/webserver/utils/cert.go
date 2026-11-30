@@ -12,7 +12,7 @@ import (
 	"os"
 	"time"
 
-	"chaitin.cn/dev/go/errors"
+	"github.com/pkg/errors"
 )
 
 func GenerateCert(hostnames []string, days int64, keyBits int, subject *pkix.Name, isCA bool) ([]byte, []byte, error) {

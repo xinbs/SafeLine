@@ -1,7 +1,8 @@
 package fvm
 
 import (
-	"chaitin.cn/dev/go/errors"
+	"github.com/pkg/errors"
+
 	"chaitin.cn/patronus/safeline-2/management/webserver/pkg/config"
 	"chaitin.cn/patronus/safeline-2/management/webserver/utils"
 )
@@ -19,7 +20,7 @@ func init() {
 func CompileAndSave(text string) error {
 	output, _, err := GlobalFVM.Compile(text, nil)
 	if err != nil {
-		return errors.Annotate(err, "failed to compile rules")
+		return errors.Wrap(err, "failed to compile rules")
 	}
 	defer ReleaseOutput(output)
 
@@ -33,7 +34,7 @@ func CompileAndSave(text string) error {
 	// process has a reason to write it, so it is not created group or world
 	// writable either.
 	if err = utils.EnsureWriteFile(config.GlobalConfig.Detector.FslBytecode, update.ToBytes(), 0644); err != nil {
-		return errors.Annotate(err, "failed to save bytecode")
+		return errors.Wrap(err, "failed to save bytecode")
 	}
 
 	return nil
@@ -42,7 +43,7 @@ func CompileAndSave(text string) error {
 func CompileAndPush(text, serverAddr string) error {
 	output, _, err := GlobalFVM.Compile(text, nil)
 	if err != nil {
-		return errors.Annotate(err, "failed to compile rules")
+		return errors.Wrap(err, "failed to compile rules")
 	}
 	defer ReleaseOutput(output)
 
@@ -56,11 +57,11 @@ func CompileAndPush(text, serverAddr string) error {
 	// process has a reason to write it, so it is not created group or world
 	// writable either.
 	if err = utils.EnsureWriteFile(config.GlobalConfig.Detector.FslBytecode, update.ToBytes(), 0644); err != nil {
-		return errors.Annotate(err, "failed to save bytecode")
+		return errors.Wrap(err, "failed to save bytecode")
 	}
 
 	if err := GlobalFVM.PushFsl(serverAddr, update); err != nil {
-		return errors.Annotatef(err, "failed to push rule to '%s'", serverAddr)
+		return errors.Wrapf(err, "failed to push rule to '%s'", serverAddr)
 	}
 	return nil
 }

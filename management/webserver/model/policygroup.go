@@ -7,7 +7,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"chaitin.cn/dev/go/errors"
+	"github.com/pkg/errors"
+
 	"chaitin.cn/patronus/safeline-2/management/webserver/pkg/constants"
 	"chaitin.cn/patronus/safeline-2/management/webserver/pkg/database"
 )
@@ -128,17 +129,25 @@ func ValidatePolicyGroup(pgg PolicyGroup) error {
 }
 
 func GetSkynetConfig(db *gorm.DB) (string, error) {
-	var sc SkynetConfig
-	err := json.Unmarshal([]byte(skynetConfigStr), &sc)
-	if err != nil {
+	var pggOption Options
+	if err := db.Where(&Options{Key: constants.PolicyGroupGlobal}).First(&pggOption).Error; err != nil {
+		return "", err
+	}
+	var pgg PolicyGroup
+	if err := json.Unmarshal([]byte(pggOption.Value), &pgg); err != nil {
+		return "", err
+	}
+	var imported Options
+	err := db.Where(&Options{Key: officialSkynetProfileKey}).Take(&imported).Error
+	if err == nil {
+		return renderOfficialSkynetProfile(imported.Value, pgg)
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", err
 	}
 
-	var pggOption Options
-	db.Where(&Options{Key: constants.PolicyGroupGlobal}).First(&pggOption)
-
-	var pgg PolicyGroup
-	err = json.Unmarshal([]byte(pggOption.Value), &pgg)
+	var sc SkynetConfig
+	err = json.Unmarshal([]byte(skynetConfigStr), &sc)
 	if err != nil {
 		return "", err
 	}

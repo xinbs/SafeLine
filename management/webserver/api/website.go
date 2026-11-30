@@ -7,6 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"chaitin.cn/patronus/safeline-2/management/webserver/api/response"
 	"chaitin.cn/patronus/safeline-2/management/webserver/model"
@@ -62,7 +63,8 @@ func PostWebsite(ctx *gin.Context) {
 	db := database.GetDB()
 	err := db.Transaction(func(tx *gorm.DB) error {
 		website := &model.Website{Comment: params.Comment, ServerNames: params.ServerNames, Upstreams: params.Upstreams, Ports: params.Ports,
-			CertFilename: params.CertFilename, KeyFilename: params.KeyFilename, IsEnabled: true}
+			CertFilename: params.CertFilename, KeyFilename: params.KeyFilename, UpstreamTLS: params.UpstreamTLS,
+			DirectOriginProxy: params.DirectOriginProxy, IsEnabled: true}
 		res := tx.Create(website)
 		if res.Error != nil {
 			return res.Error
@@ -96,18 +98,11 @@ func PutWebsite(ctx *gin.Context) {
 		return
 	}
 
-	if err := params.Validate(); err != nil {
-		logger.Warn(err)
-		// The message of a validation error is written for the administrator
-		// ("invalid port ..."), so it is passed on as it is.
-		response.Error(ctx, response.JSONBody{Err: response.ErrInternalError, Msg: err.Error()}, http.StatusBadRequest)
-		return
-	}
-
 	db := database.GetDB()
+	var validationErr error
 	err := db.Transaction(func(tx *gorm.DB) error {
 		var website model.Website
-		res := tx.Where(params.ID).First(&website)
+		res := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", params.ID).First(&website)
 		if res.Error != nil {
 			return res.Error
 		}
@@ -121,7 +116,14 @@ func PutWebsite(ctx *gin.Context) {
 		website.Ports = params.Ports
 		website.CertFilename = params.CertFilename
 		website.KeyFilename = params.KeyFilename
+		website.UpstreamTLS.Apply(params.UpstreamTLS)
+		if params.DirectOriginProxy != nil {
+			website.DirectOriginProxy = params.DirectOriginProxy
+		}
 		website.IsEnabled = true
+		if validationErr = website.Validate(); validationErr != nil {
+			return validationErr
+		}
 		if err := tx.Save(&website).Error; err != nil {
 			return err
 		}
@@ -139,6 +141,11 @@ func PutWebsite(ctx *gin.Context) {
 
 		return nil
 	})
+	if validationErr != nil {
+		logger.Warn(validationErr)
+		response.Error(ctx, response.JSONBody{Err: response.ErrInternalError, Msg: validationErr.Error()}, http.StatusBadRequest)
+		return
+	}
 	if err != nil {
 		logger.Error(err)
 		response.Error(ctx, response.JSONBody{Err: response.ErrInternalError, Msg: responseMessage(err)}, http.StatusInternalServerError)

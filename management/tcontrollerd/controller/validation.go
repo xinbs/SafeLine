@@ -2,11 +2,14 @@ package controller
 
 import (
 	"fmt"
+	"net"
 	"net/url"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+
+	"chaitin.cn/patronus/safeline-2/management/tcontrollerd/model"
 )
 
 const (
@@ -125,6 +128,41 @@ func validateUpstream(upstream string) error {
 		}
 	}
 
+	return nil
+}
+
+// validateUpstreamTLS checks origin options independently of API validation.
+func validateUpstreamTLS(website *model.WebsiteConfig) error {
+	name := website.UpstreamTLSServerName
+	verify := website.UpstreamTLSVerify
+	caFilename := website.UpstreamTLSCAFilename
+	depth := website.UpstreamTLSVerifyDepth
+	if name == "" && !verify && caFilename == "" && (depth == nil || *depth == 0) {
+		return nil
+	}
+	if len(website.Upstreams) == 0 {
+		return fmt.Errorf("upstream TLS requires an HTTPS upstream")
+	}
+	for _, upstream := range website.Upstreams {
+		if !strings.HasPrefix(upstream, "https://") {
+			return fmt.Errorf("upstream TLS requires HTTPS upstreams")
+		}
+	}
+	if name == "" && verify {
+		return fmt.Errorf("upstream TLS verification requires a server name")
+	}
+	if name != "" && (net.ParseIP(name) != nil || strings.ContainsAny(name, "*_") || validateServerName(name) != nil) {
+		return fmt.Errorf("invalid upstream TLS server name %q: expected a literal DNS name", name)
+	}
+	if !verify && (caFilename != "" || (depth != nil && *depth != 0)) {
+		return fmt.Errorf("upstream TLS CA and verification depth require verification to be enabled")
+	}
+	if err := validateCertFilename(caFilename); err != nil {
+		return fmt.Errorf("invalid upstream CA file: %w", err)
+	}
+	if depth != nil && *depth < 0 {
+		return fmt.Errorf("upstream TLS verification depth cannot be negative")
+	}
 	return nil
 }
 

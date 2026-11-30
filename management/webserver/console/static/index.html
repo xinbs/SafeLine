@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>雷池管理台</title>
+  <link rel="stylesheet" href="/console/console.css">
+  <script src="/console/console.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <strong class="brand">雷池管理台</strong>
+      <span class="version" id="version"></span>
+      <button class="logout" id="logout" type="button" hidden>退出登录</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <p id="notice" class="notice" role="alert" hidden></p>
+    <p id="initial-state" role="status">正在检查登录状态…</p>
+
+    <section class="signin" id="signin" aria-labelledby="signin-title" hidden>
+      <h1 id="signin-title" tabindex="-1">管理员登录</h1>
+      <form id="login-form">
+        <label>动态验证码
+          <input name="passcode" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
+        </label>
+        <button class="primary" type="submit">登录</button>
+      </form>
+      <details id="setup">
+        <summary>首次绑定验证器</summary>
+        <form id="setup-form">
+          <label>初始化令牌
+            <input name="token" type="password" autocomplete="off" required>
+          </label>
+          <button type="submit">获取绑定密钥</button>
+        </form>
+        <div id="setup-result" hidden>
+          <label>手动添加密钥
+            <input id="setup-secret" type="text" readonly autocomplete="off" spellcheck="false">
+          </label>
+          <p class="muted">在验证器中添加基于时间的账号，使用 6 位验证码登录。</p>
+        </div>
+      </details>
+    </section>
+
+    <section id="workspace" hidden>
+      <nav class="views" aria-label="管理">
+        <button type="button" data-view="sites" aria-current="page">站点</button>
+        <button type="button" data-view="rules">防护规则</button>
+        <button type="button" data-view="groups">IP 组</button>
+        <button type="button" data-view="events" hidden>防护事件</button>
+        <a id="logs-link" target="_blank" rel="noopener noreferrer" hidden>访问日志 <span aria-hidden="true">↗</span></a>
+      </nav>
+
+      <section class="resource" aria-labelledby="resource-title">
+        <div class="resource-head">
+          <h1 id="resource-title" tabindex="-1">站点</h1>
+          <div class="actions">
+            <button id="refresh" type="button">刷新</button>
+            <button id="create" class="primary" type="button">添加站点</button>
+          </div>
+        </div>
+        <div id="event-filters" class="event-filters" hidden>
+          <label>事件类型
+            <select id="event-stream">
+              <option value="detect">常规防护</option>
+              <option value="rule">规则命中</option>
+            </select>
+          </label>
+          <label>时间范围
+            <select id="event-hours">
+              <option value="1">最近 1 小时</option>
+              <option value="24" selected>最近 24 小时</option>
+              <option value="72">最近 3 天</option>
+              <option value="168">最近 7 天</option>
+            </select>
+          </label>
+        </div>
+        <p class="resource-status muted" id="resource-status" role="status"></p>
+        <div class="table-frame" id="table-frame" tabindex="0" role="region" aria-label="站点列表">
+          <table>
+            <thead id="table-head"></thead>
+            <tbody id="table-body"></tbody>
+          </table>
+        </div>
+        <div class="pagination" aria-label="分页">
+          <button id="previous" type="button">上一页</button>
+          <span id="page-label"></span>
+          <button id="next" type="button">下一页</button>
+        </div>
+      </section>
+    </section>
+
+    <dialog id="site-dialog" aria-labelledby="site-title">
+      <form id="site-form">
+        <h2 id="site-title">添加站点</h2>
+        <p class="notice" data-error role="alert" hidden></p>
+        <div class="fields">
+          <label>域名<input name="server" placeholder="nas.example.com" spellcheck="false" required></label>
+          <label>入口端口<input name="port" type="number" min="1" max="65535" required></label>
+          <label class="full">回源地址<input name="upstream" type="url" placeholder="https://192.168.1.10:8443" spellcheck="false" required></label>
+          <label class="full">备注<input name="comment"></label>
+        </div>
+        <fieldset>
+          <legend>入口证书</legend>
+          <div class="fields">
+            <label>证书文件名<input name="certificate" placeholder="cert_1.crt" spellcheck="false"></label>
+            <label>私钥文件名<input name="key" placeholder="cert_1.key" spellcheck="false"></label>
+          </div>
+          <p class="hint">沿用 NAS 自动续期时，保留当前绑定的文件名。</p>
+        </fieldset>
+        <fieldset>
+          <legend>回源连接</legend>
+          <div class="fields">
+            <label class="full">TLS 服务器名（SNI）<input name="sni" placeholder="nas.example.com" spellcheck="false"></label>
+            <label class="check full"><input name="verify" type="checkbox">校验 HTTPS 回源证书</label>
+            <label>信任链文件名<input name="ca" placeholder="留空用系统 CA" spellcheck="false"></label>
+            <label>校验深度<input name="depth" type="number" min="0" placeholder="使用默认值"></label>
+            <label class="check full"><input name="direct" type="checkbox">直连 NAS（禁用缓冲，传递转发头）</label>
+          </div>
+        </fieldset>
+        <div class="dialog-actions">
+          <button data-close type="button">取消</button>
+          <button class="primary" type="submit">保存站点</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="rule-dialog" aria-labelledby="rule-title">
+      <form id="rule-form">
+        <h2 id="rule-title">添加防护规则</h2>
+        <p class="notice" data-error role="alert" hidden></p>
+        <div class="fields">
+          <label>处理方式
+            <select name="action">
+              <option value="1">拦截</option>
+              <option value="0">放行</option>
+            </select>
+          </label>
+          <label>备注<input name="comment"></label>
+        </div>
+        <fieldset>
+          <legend>同时满足以下条件</legend>
+          <div id="conditions"></div>
+          <button id="add-condition" type="button">添加条件</button>
+        </fieldset>
+        <div class="dialog-actions">
+          <button data-close type="button">取消</button>
+          <button id="rule-save" class="primary" type="submit">保存并启用</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="group-dialog" aria-labelledby="group-title">
+      <form id="group-form">
+        <h2 id="group-title">添加 IP 组</h2>
+        <p class="notice" data-error role="alert" hidden></p>
+        <div class="fields">
+          <label class="full">名称<input name="comment" required></label>
+          <label class="full">成员
+            <textarea name="entries" rows="10" spellcheck="false" placeholder="192.0.2.1&#10;2001:db8::/32" aria-describedby="group-hint" required></textarea>
+          </label>
+        </div>
+        <p id="group-hint" class="hint">每行填写一个 IP 地址或 CIDR，可用 # 注释。</p>
+        <div class="dialog-actions">
+          <button data-close type="button">取消</button>
+          <button class="primary" type="submit">保存 IP 组</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-description">
+      <form id="delete-form">
+        <h2 id="delete-title">确认删除</h2>
+        <p id="delete-description"></p>
+        <p class="notice" data-error role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button data-close type="button" autofocus>取消</button>
+          <button class="danger" type="submit">确认删除</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="event-dialog" aria-labelledby="event-title">
+      <form method="dialog">
+        <h2 id="event-title">防护事件</h2>
+        <dl id="event-detail" class="event-detail"></dl>
+        <p id="event-detail-state" class="muted" role="status"></p>
+        <div class="dialog-actions">
+          <button data-close type="button">关闭</button>
+        </div>
+      </form>
+    </dialog>
+  </main>
+</body>
+</html>

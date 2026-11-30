@@ -15,6 +15,7 @@ import (
 
 	"chaitin.cn/patronus/safeline-2/management/webserver/api"
 	"chaitin.cn/patronus/safeline-2/management/webserver/cmd"
+	"chaitin.cn/patronus/safeline-2/management/webserver/console"
 	"chaitin.cn/patronus/safeline-2/management/webserver/middleware"
 	"chaitin.cn/patronus/safeline-2/management/webserver/model"
 	"chaitin.cn/patronus/safeline-2/management/webserver/pkg/config"
@@ -201,6 +202,12 @@ func main() {
 		limitedRouters.Use(middleware.ReadOnly)
 	}
 
+	nativeLogsEnabled, err := api.RegisterNativeLogs(limitedRouters)
+	if err != nil {
+		logger.Error(err)
+	}
+	console.Register(r, limitedRouters, os.Getenv("SAFELINE_CONSOLE_LOGS_URL"), nativeLogsEnabled)
+
 	limitedRouters.GET(api.User, api.GetUser)
 
 	limitedRouters.POST(api.Behaviour, api.PostBehaviour)
@@ -222,6 +229,12 @@ func main() {
 	limitedRouters.DELETE(api.PolicyRule, api.DeletePolicyRule)
 	limitedRouters.GET(api.PolicyRule, api.GetPolicyRule)
 	limitedRouters.PUT(api.SwitchPolicyRule, api.PutSwitchPolicyRule)
+
+	limitedRouters.GET("/IPGroup", api.GetIPGroups)
+	limitedRouters.GET("/IPGroup/:id", api.GetIPGroup)
+	limitedRouters.POST("/IPGroup", api.PostIPGroup)
+	limitedRouters.PUT("/IPGroup", api.PutIPGroup)
+	limitedRouters.DELETE("/IPGroup", api.DeleteIPGroup)
 
 	// 仪表盘接口
 	limitedRouters.GET(api.DashboardCounts, api.GetDashboardCounts)

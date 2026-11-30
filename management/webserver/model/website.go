@@ -3,6 +3,7 @@ package model
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/url"
 	"path/filepath"
 	"regexp"
@@ -62,8 +63,76 @@ type Website struct {
 
 	CertFilename string `gorm:"cert_filename"    json:"cert_filename"`
 	KeyFilename  string `gorm:"key_filename"     json:"key_filename"`
+	UpstreamTLS  `gorm:"embedded"`
+	// DirectOriginProxy keeps uploads and downloads streaming and replaces
+	// client-supplied forwarding metadata on routes going directly to NAS.
+	DirectOriginProxy *bool `gorm:"column:direct_origin_proxy" json:"direct_origin_proxy,omitempty"`
 
 	IsEnabled bool `gorm:"is_enabled;default=true"       json:"is_enabled"`
+}
+
+// UpstreamTLS controls the separate connection from Tengine to the origin.
+// Pointers distinguish omitted fields in a legacy PUT from explicit changes.
+type UpstreamTLS struct {
+	ServerName  *string `gorm:"column:upstream_tls_server_name" json:"upstream_tls_server_name,omitempty"`
+	Verify      *bool   `gorm:"column:upstream_tls_verify" json:"upstream_tls_verify,omitempty"`
+	CAFilename  *string `gorm:"column:upstream_tls_ca_filename" json:"upstream_tls_ca_filename,omitempty"`
+	VerifyDepth *int    `gorm:"column:upstream_tls_verify_depth" json:"upstream_tls_verify_depth,omitempty"`
+}
+
+// Apply updates only the upstream TLS options supplied in a site edit.
+func (t *UpstreamTLS) Apply(changes UpstreamTLS) {
+	if changes.ServerName != nil {
+		t.ServerName = changes.ServerName
+	}
+	if changes.Verify != nil {
+		t.Verify = changes.Verify
+	}
+	if changes.CAFilename != nil {
+		t.CAFilename = changes.CAFilename
+	}
+	if changes.VerifyDepth != nil {
+		t.VerifyDepth = changes.VerifyDepth
+	}
+}
+
+func (t UpstreamTLS) validate(upstreams []string) error {
+	serverName := ""
+	if t.ServerName != nil {
+		serverName = *t.ServerName
+	}
+	caFilename := ""
+	if t.CAFilename != nil {
+		caFilename = *t.CAFilename
+	}
+	verify := t.Verify != nil && *t.Verify
+	if serverName == "" && !verify && caFilename == "" && (t.VerifyDepth == nil || *t.VerifyDepth == 0) {
+		return nil
+	}
+	if len(upstreams) == 0 {
+		return fmt.Errorf("upstream TLS requires an HTTPS upstream")
+	}
+	for _, upstream := range upstreams {
+		if !strings.HasPrefix(upstream, "https://") {
+			return fmt.Errorf("upstream TLS requires HTTPS upstreams")
+		}
+	}
+	if serverName == "" && verify {
+		return fmt.Errorf("upstream TLS verification requires a server name")
+	}
+	if serverName != "" && (net.ParseIP(serverName) != nil || strings.ContainsAny(serverName, "*_") || ValidateServerName(serverName) != nil) {
+		return fmt.Errorf("invalid upstream TLS server name %q: expected a literal DNS name", serverName)
+	}
+	if !verify && (caFilename != "" || (t.VerifyDepth != nil && *t.VerifyDepth != 0)) {
+		return fmt.Errorf("upstream TLS CA and verification depth require verification to be enabled")
+	}
+	if err := ValidateCertFilename(caFilename); err != nil {
+		return fmt.Errorf("invalid upstream CA file: %w", err)
+	}
+	if t.VerifyDepth != nil && *t.VerifyDepth < 0 {
+		return fmt.Errorf("upstream TLS verification depth cannot be negative")
+	}
+	return nil
 }
 
 // Validate checks the fields that tcontrollerd renders into the nginx
@@ -105,7 +174,13 @@ func (w *Website) Validate() error {
 			return err
 		}
 	}
+	if err := w.UpstreamTLS.validate(upstreams); err != nil {
+		return err
+	}
 
+	if (w.CertFilename == "") != (w.KeyFilename == "") {
+		return fmt.Errorf("site certificate and key must be configured together")
+	}
 	if err = ValidateCertFilename(w.CertFilename); err != nil {
 		return err
 	}

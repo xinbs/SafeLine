@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 
 	"chaitin.cn/patronus/safeline-2/management/webserver/pkg/fvm"
@@ -178,6 +179,16 @@ func validatePolicyRulePatterns(raw datatypes.JSON) error {
 	var patterns []model.PolicyRulePattern
 	if err := json.Unmarshal(raw, &patterns); err != nil || len(patterns) == 0 {
 		return errPolicyRuleEmpty
+	}
+	for _, pattern := range patterns {
+		if pattern.Op == model.OpIn {
+			if pattern.K != model.KeySrcIP {
+				return fmt.Errorf("IP group membership requires src_ip")
+			}
+			if _, err := model.ParseIPGroupID(pattern.V); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

@@ -5,7 +5,8 @@ import (
 	"os/exec"
 	"strings"
 
-	"chaitin.cn/dev/go/errors"
+	"github.com/pkg/errors"
+
 	"chaitin.cn/patronus/safeline-2/management/tcontrollerd/pkg/log"
 )
 
@@ -35,9 +36,5 @@ func NginxConfReload() error {
 		return errors.Wrap(err, string(out))
 	}
 
-	if len(out) == 0 {
-		return nil
-	} else {
-		return errors.New(fmt.Sprintf("nginx conf reload error: %s", string(out)))
-	}
+	return nil
 }

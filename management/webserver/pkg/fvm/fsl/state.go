@@ -1,7 +1,7 @@
 package fsl
 
 import (
-	"chaitin.cn/dev/go/errors"
+	"github.com/pkg/errors"
 )
 
 type State int

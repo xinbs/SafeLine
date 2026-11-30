@@ -3,7 +3,7 @@ package model
 import (
 	"strings"
 
-	"chaitin.cn/dev/go/errors"
+	"github.com/pkg/errors"
 	"gorm.io/gorm"
 )
 

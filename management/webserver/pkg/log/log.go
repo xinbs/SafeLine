@@ -9,35 +9,38 @@ import (
 
 	"github.com/sirupsen/logrus"
 
-	"chaitin.cn/dev/go/log"
 	"chaitin.cn/patronus/safeline-2/management/webserver/pkg/config"
 	"chaitin.cn/patronus/safeline-2/management/webserver/utils"
 )
 
-func GetLogger(name string) *log.Logger {
-	return log.GetLogger(name)
+func GetLogger(name string) *logrus.Entry {
+	return logrus.WithField("logger", name)
 }
 
 func LoadLogLevel() {
-	lv, _ := log.ParseLevel(config.GlobalConfig.Log.Level)
-	log.SetLevel(log.AllLoggers, lv)
+	lv, err := logrus.ParseLevel(config.GlobalConfig.Log.Level)
+	if err != nil {
+		logrus.Warnf("Invalid log level %q, using info", config.GlobalConfig.Log.Level)
+		lv = logrus.InfoLevel
+	}
+	logrus.SetLevel(lv)
 }
 
 func SetLogFormatter() {
 	// format
-	formatter := new(log.TextFormatter)
+	formatter := new(logrus.TextFormatter)
 	formatter.FullTimestamp = true
 	formatter.TimestampFormat = "2006/01/02 15:04:05"
-	log.SetFormatter(log.AllLoggers, formatter)
+	logrus.SetFormatter(formatter)
 }
 
 func InitLogger() error {
 	// output
 	switch config.GlobalConfig.Log.Output {
 	case "stdout":
-		log.SetOutput(log.AllLoggers, os.Stdout)
+		logrus.SetOutput(os.Stdout)
 	case "stderr":
-		log.SetOutput(log.AllLoggers, os.Stderr)
+		logrus.SetOutput(os.Stderr)
 	default:
 		exist, err := utils.FileExist(config.GlobalConfig.Log.Output)
 		if err != nil {
@@ -59,7 +62,7 @@ func InitLogger() error {
 		if fp, err := os.OpenFile(config.GlobalConfig.Log.Output, fileFlag, logFileMode); err != nil {
 			return fmt.Errorf("failed to open log file: %s", err.Error())
 		} else {
-			log.SetOutput(log.AllLoggers, log.NewLockOutput(fp))
+			logrus.SetOutput(fp)
 		}
 
 		// The mode above only applies when the file is created, so a log file
@@ -68,8 +71,7 @@ func InitLogger() error {
 	}
 
 	// hook
-	log.AddHook(log.AllLoggers, NewRuntimeHook())
-	log.AddHook(log.AllLoggers, log.NewErrorStackHook(true))
+	logrus.AddHook(NewRuntimeHook())
 	// level
 	LoadLogLevel()
 
@@ -92,9 +94,9 @@ func tightenLogFileMode(path string) {
 		return
 	}
 
-	log.Warnf("Log file %s is writable by other users, setting mode to %#o", path, logFileMode)
+	logrus.Warnf("Log file %s is writable by other users, setting mode to %#o", path, logFileMode)
 	if err := os.Chmod(path, logFileMode); err != nil {
-		log.Warnf("Cannot tighten the mode of log file %s: %s", path, err)
+		logrus.Warnf("Cannot tighten the mode of log file %s: %s", path, err)
 	}
 }
 
@@ -120,7 +122,7 @@ func (h *RuntimeHook) Fire(entry *logrus.Entry) error {
 		// A fixed number of pcs can expand to an indefinite number of Frames.
 		for {
 			frame, more := frames.Next()
-			if !strings.Contains(frame.File, "github.com/sirupsen/logrus") && !strings.Contains(frame.Function, "chaitin.cn/dev/go") {
+			if !strings.Contains(frame.File, "github.com/sirupsen/logrus") {
 				file = frame.File
 				funcName = frame.Function
 				line = frame.Line
@@ -140,6 +142,12 @@ func (h *RuntimeHook) Fire(entry *logrus.Entry) error {
 	entry.Data["file"] = file
 	entry.Data["func"] = funcName
 	entry.Data["line"] = line
+	if err, ok := entry.Data[logrus.ErrorKey].(error); ok {
+		details := fmt.Sprintf("%+v", err)
+		if details != err.Error() {
+			entry.Data["error_stack"] = details
+		}
+	}
 	return nil
 }
 

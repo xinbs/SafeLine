@@ -3,7 +3,7 @@ package config
 import (
 	"os"
 
-	"chaitin.cn/dev/go/settings"
+	"gopkg.in/yaml.v3"
 )
 
 var (
@@ -11,46 +11,28 @@ var (
 )
 
 func InitConfigs(configFilePath string) error {
-	s, err := settings.New(configFilePath)
+	data, err := os.ReadFile(configFilePath)
 	if err != nil {
 		return err
 	}
 
-	if err = GlobalConfig.DB.Load(s); err != nil {
+	cfg := DefaultGlobalConfig()
+	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		return err
 	}
 
-	if err = GlobalConfig.Log.Load(s); err != nil {
-		return err
-	}
-
-	if err = GlobalConfig.Server.Load(s); err != nil {
-		return err
-	}
-
-	if err = GlobalConfig.Detector.Load(s); err != nil {
-		return err
-	}
-
-	if err = GlobalConfig.Telemetry.Load(s); err != nil {
-		return err
-	}
-
-	if err = GlobalConfig.GPRC.Load(s); err != nil {
-		return err
-	}
-
-	if err := settings.Unmarshal("platform_addr", &GlobalConfig.PlatformAddr); err != nil {
+	if err := cfg.DB.applyEnvironment(); err != nil {
 		return err
 	}
 
 	if v, ok := os.LookupEnv("MANAGEMENT_RESOURCES_DIR"); ok {
-		GlobalConfig.MgtResDir = v
+		cfg.MgtResDir = v
 	}
 
 	if v, ok := os.LookupEnv("NGINX_RESOURCES_DIR"); ok {
-		GlobalConfig.NgxResDir = v
+		cfg.NgxResDir = v
 	}
 
+	GlobalConfig = cfg
 	return nil
 }

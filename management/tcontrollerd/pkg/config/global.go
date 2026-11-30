@@ -1,9 +1,9 @@
 package config
 
 type Config struct {
-	Log          LogConfig
-	MgtWebserver string
-	MgtTokenFile string
+	Log          LogConfig `yaml:"log"`
+	MgtWebserver string    `yaml:"mgt_addr"`
+	MgtTokenFile string    `yaml:"mgt_token_file"`
 }
 
 func DefaultGlobalConfig() Config {

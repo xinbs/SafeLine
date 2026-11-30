@@ -19,15 +19,23 @@ server {
     location ^~ / {
         proxy_pass %s://%s;
         include proxy_params;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+%s        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header Accept-Encoding "";
-        t1k_append_header SL-CE-SUID %d;
+        t1k_add_user_data "%d";
+        tx_add_user_data "%d";
         t1k_body_size 1024k;
         tx_body_size 4k;
         t1k_error_page 403 /forbidden_page;
         tx_error_page 403 /forbidden_page;
     }
 }`
+
+const directOriginProxyDirectives = `        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Forwarded "";
+`
 
 var upstreamAddrTpl = `server %s;`
 var serverListenTpl = `listen 0.0.0.0:%s%s%s;`

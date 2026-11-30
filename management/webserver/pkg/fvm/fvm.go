@@ -22,8 +22,8 @@ import (
 	"net/url"
 	"unsafe"
 
-	"chaitin.cn/dev/go/errors"
-	"chaitin.cn/dev/go/log"
+	"github.com/pkg/errors"
+	"github.com/sirupsen/logrus"
 )
 
 // Constant for Output
@@ -199,12 +199,12 @@ func (f *FVM) PushFsl(server string, update *FVMUpdate) error {
 	if update == nil || update.update == nil {
 		return errors.New("refuse to push a nil policy update")
 	}
-	log.Infof("Push FSL to %s", server)
+	logrus.Infof("Push FSL to %s", server)
 
 	var length = uint32(update.update.buf.length)
 	ptr := unsafe.Pointer(update.update.buf.ptr)
 
-	log.Infof("Get update length %d, %d", length, C.int(update.update.buf.length))
+	logrus.Infof("Get update length %d, %d", length, C.int(update.update.buf.length))
 
 	// Copy the compiled policy out of the C buffer. The C memory can be
 	// released while the request is in flight, and the Go side needs a value

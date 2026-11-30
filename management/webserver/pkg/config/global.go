@@ -1,15 +1,15 @@
 package config
 
 type Config struct {
-	Log          LogConfig
-	DB           DBConfig
-	Server       ServerConfig
-	Detector     DetectorConfig
-	Telemetry    TelemetryConfig
-	GPRC         GRPCConfig
-	PlatformAddr string
-	MgtResDir    string
-	NgxResDir    string
+	Log          LogConfig       `yaml:"log"`
+	DB           DBConfig        `yaml:"db"`
+	Server       ServerConfig    `yaml:"server"`
+	Detector     DetectorConfig  `yaml:"detector"`
+	Telemetry    TelemetryConfig `yaml:"telemetry"`
+	GPRC         GRPCConfig      `yaml:"grpc_server"`
+	PlatformAddr string          `yaml:"platform_addr"`
+	MgtResDir    string          `yaml:"-"`
+	NgxResDir    string          `yaml:"-"`
 }
 
 func DefaultGlobalConfig() Config {

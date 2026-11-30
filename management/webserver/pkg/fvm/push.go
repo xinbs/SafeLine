@@ -6,8 +6,8 @@ import (
 	"io"
 	"net/http"
 
-	"chaitin.cn/dev/go/errors"
-	"chaitin.cn/dev/go/log"
+	"github.com/pkg/errors"
+	"github.com/sirupsen/logrus"
 )
 
 const (
@@ -33,7 +33,7 @@ func pushPolicy(snURL string, policy []byte) error {
 	for attempt := 0; attempt < pushPolicyAttempts; attempt++ {
 		req, err := http.NewRequest(http.MethodPost, snURL, bytes.NewReader(policy))
 		if err != nil {
-			return errors.Annotatef(err, "create request failed")
+			return errors.Wrapf(err, "create request failed")
 		}
 		req.Header.Add("Content-Type", "application/octet-stream")
 		req.ContentLength = int64(len(policy))
@@ -46,10 +46,10 @@ func pushPolicy(snURL string, policy []byte) error {
 
 		body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxPushPolicyResponseBody))
 		if closeErr := resp.Body.Close(); closeErr != nil {
-			log.Warnf("Close push FSL response failed: %s", closeErr)
+			logrus.Warnf("Close push FSL response failed: %s", closeErr)
 		}
 		if readErr != nil {
-			log.Warnf("Read push FSL response failed: %s", readErr)
+			logrus.Warnf("Read push FSL response failed: %s", readErr)
 		}
 
 		if resp.StatusCode != http.StatusOK {
@@ -59,5 +59,5 @@ func pushPolicy(snURL string, policy []byte) error {
 		return nil
 	}
 
-	return errors.Annotatef(lastErr, "Get response failed")
+	return errors.Wrapf(lastErr, "Get response failed")
 }

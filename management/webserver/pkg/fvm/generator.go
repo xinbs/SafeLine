@@ -11,10 +11,11 @@ import (
 
 	"chaitin.cn/patronus/safeline-2/management/webserver/pkg/config"
 
-	"chaitin.cn/dev/go/errors"
-	"chaitin.cn/dev/go/log"
+	"github.com/pkg/errors"
+
 	"chaitin.cn/patronus/safeline-2/management/webserver/model"
 	"chaitin.cn/patronus/safeline-2/management/webserver/pkg/fvm/fsl"
+	"chaitin.cn/patronus/safeline-2/management/webserver/pkg/log"
 )
 
 const (
@@ -23,6 +24,7 @@ const (
 	MassPackage       = "mass_package"
 	PolicyRule        = "policy_rule"
 	PolicyRuleGlobal  = "policy_rule_global"
+	PolicyIPGroups    = "policy_ip_groups"
 	PolicyGroup       = "policy_group"
 	PolicyGroupDetect = "policy_group_detect"
 	WeblogGenerate    = "weblog_generate"
@@ -98,7 +100,7 @@ func PreprocessTable(db *gorm.DB) (pFSL string, err error) {
 	pFSL += fsl.CreateTable(Preprocess, nil)
 	pFSL += fsl.AppendInto(Preprocess, "http_parse", "", "http_parse()")
 	pFSL += fsl.AppendInto(Preprocess, "init_variables", "", fsl.Actions(
-		fsl.Set("@site_uuid", STR, "get_http_all_headers('SL-CE-SUID')"),
+		fsl.Set("@site_uuid", STR, "fusion.user_data"),
 		fsl.Set("@src_ip", INET, "socket.src_ip"),
 		fsl.Set("@skip_remaining", BOOL, "false"),
 		fsl.Set("@rule_id", STR, fsl.Quote("")),
@@ -148,11 +150,14 @@ func PolicyRuleTable(db *gorm.DB) (prFSL string, err error) {
 	prFSL += fsl.CreateTable(PolicyRuleGlobal, map[fsl.State]fsl.State{fsl.S_ABORT: fsl.S_RETURN})
 
 	var policyRuleList []model.PolicyRule
-	res := db.Model(&model.PolicyRule{}).Where(&model.PolicyRule{IsEnabled: true}).Order("id desc").Find(&policyRuleList)
+	res := db.Model(&model.PolicyRule{}).Where(&model.PolicyRule{IsEnabled: true}).
+		Order("priority ASC NULLS LAST, id DESC").Find(&policyRuleList)
 	if res.Error != nil {
-		err = errors.New(fmt.Sprintf("Error occurred when fetch PolicyRule: %s", res.Error))
+		return "", errors.Wrap(res.Error, "fetch policy rules")
 	}
 
+	ipGroups := make(map[uint]bool)
+	var ipTables, ipLookups strings.Builder
 	for _, policyRule := range policyRuleList {
 
 		var patternBytes []byte
@@ -193,6 +198,28 @@ func PolicyRuleTable(db *gorm.DB) (prFSL string, err error) {
 				// use INET for CIDR compare
 				key = "@src_ip::INET"
 				wheres = append(wheres, fmt.Sprintf("%s IN CIDR(%s)", key, fsl.Quote(pattern.V)))
+			case model.OpIn:
+				if pattern.K != model.KeySrcIP {
+					return "", errors.New("IP group membership requires src_ip")
+				}
+				id, err := model.ParseIPGroupID(pattern.V)
+				if err != nil {
+					return "", err
+				}
+				if !ipGroups[id] {
+					var group model.IPGroup
+					if err := db.First(&group, id).Error; err != nil {
+						return "", errors.Wrapf(err, "read IP group %d", id)
+					}
+					table, lookup, err := ipGroupFSL(group)
+					if err != nil {
+						return "", err
+					}
+					ipTables.WriteString(table)
+					ipLookups.WriteString(lookup)
+					ipGroups[id] = true
+				}
+				wheres = append(wheres, ipGroupFlag(id)+"::BOOLEAN")
 			case model.OpHas:
 				wheres = append(wheres, fmt.Sprintf("string.contains_case(%s, %s)", key, fsl.Quote(pattern.V)))
 			case model.OpPrefix:
@@ -211,6 +238,7 @@ func PolicyRuleTable(db *gorm.DB) (prFSL string, err error) {
 		if len(wheres) == 0 {
 			continue
 		}
+		wheres = append(wheres, "!@skip_remaining::BOOLEAN")
 
 		// save log only when deny and dry_run
 		logOption := "1"
@@ -237,10 +265,44 @@ func PolicyRuleTable(db *gorm.DB) (prFSL string, err error) {
 
 	prFSL += fsl.CreateTable(PolicyRule, nil)
 	prFSL += fsl.AppendInto(PolicyRule, "preprocess", "", fsl.Actions(fsl.Set("@uri_decoded", STR, "url_decode(http.uri)")))
+	if len(ipGroups) > 0 {
+		prFSL += fsl.AppendInto(PolicyRule, "ip_group_lookup", "", fsl.Goto(PolicyIPGroups))
+		prFSL = ipTables.String() + fsl.CreateTable(PolicyIPGroups, nil) + ipLookups.String() + prFSL
+	}
 	prFSL += fsl.AppendInto(PolicyRule, "policy_rule_global", "", fsl.Goto(PolicyRuleGlobal))
 	prFSL += fsl.AppendInto(PolicyRule, "set_status_code", "@final_action::INTEGER = 1", "set_status_code(403)")
 
 	return prFSL, err
+}
+
+func ipGroupFlag(groupID uint) string {
+	return fmt.Sprintf("@ip_%d", groupID)
+}
+
+// The detector's INET trie interprets CIDR entries as prefix matches. It
+// supports both literal addresses and prefixes and avoids a large OR tree.
+func ipGroupFSL(group model.IPGroup) (string, string, error) {
+	addresses, err := group.Addresses()
+	if err != nil {
+		return "", "", err
+	}
+
+	flag := ipGroupFlag(group.ID)
+	resetID := fmt.Sprintf("reset_%d", group.ID)
+	lookup := fsl.AppendInto(PolicyIPGroups, resetID, "", fsl.Set(flag, BOOL, "false"))
+	if len(addresses) == 0 {
+		return "", lookup, nil
+	}
+
+	name := fmt.Sprintf("ip_match_%d", group.ID)
+	var table strings.Builder
+	fmt.Fprintf(&table, "CREATE TABLE %s OPT TRIE BY @src_ip::INET WITH ALL MATCH;", name)
+	for i, entry := range addresses {
+		predicate := fmt.Sprintf("@src_ip::INET = %s::INET", fsl.Quote(entry))
+		table.WriteString(fsl.AppendInto(name, fmt.Sprintf("%s_%d", name, i), predicate, fsl.Set(flag, BOOL, "true")))
+	}
+	lookup += fsl.AppendInto(PolicyIPGroups, "match_"+name, "", fsl.Goto(name))
+	return table.String(), lookup, nil
 }
 
 func PolicyGroupTable(db *gorm.DB) (pgFSL string, err error) {

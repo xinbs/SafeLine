@@ -6,7 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"chaitin.cn/dev/go/errors"
+	"github.com/pkg/errors"
+
 	"chaitin.cn/patronus/safeline-2/management/webserver/model"
 	"chaitin.cn/patronus/safeline-2/management/webserver/pkg/database"
 	pb "chaitin.cn/patronus/safeline-2/management/webserver/proto/website"

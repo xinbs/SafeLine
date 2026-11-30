@@ -3,8 +3,6 @@ package config
 import (
 	"net/url"
 	"os"
-
-	"chaitin.cn/dev/go/settings"
 )
 
 type DBConfig struct {
@@ -21,11 +19,7 @@ func DefaultDBConfig() DBConfig {
 	}
 }
 
-func (dbc *DBConfig) Load(setting *settings.Setting) error {
-	if err := setting.Unmarshal("db", dbc); err != nil {
-		return err
-	}
-
+func (dbc *DBConfig) applyEnvironment() error {
 	if v, ok := os.LookupEnv("DATABASE_URL"); ok {
 		dbc.URL = v
 	}

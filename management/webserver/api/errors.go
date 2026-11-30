@@ -1,7 +1,7 @@
 package api
 
 import (
-	"chaitin.cn/dev/go/errors"
+	"github.com/pkg/errors"
 
 	"chaitin.cn/patronus/safeline-2/management/webserver/api/response"
 )
