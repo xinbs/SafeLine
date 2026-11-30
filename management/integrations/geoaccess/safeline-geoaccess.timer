@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh IP locations for the SafeLine dashboard
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=10s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

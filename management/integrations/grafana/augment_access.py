@@ -14,6 +14,7 @@ OVERVIEW_IDS = {
     1005: "各站点请求速率",
     1006: "各站点 5xx 速率",
     1007: "WAF 拦截数",
+    1008: "全球访问来源",
 }
 
 
@@ -53,7 +54,55 @@ def panel(panel_id, kind, datasource, query, grid, *, unit, legend=None):
     }
 
 
-def augment(dashboard):
+def access_map(datasource, base):
+    query = (
+        f'{base} | stats by (src_ip) count() as requests '
+        '| join by (src_ip) (options(ignore_global_time_filter=true) {app="safeline_geo"} '
+        '| sort by (_time desc) partition by (src_ip) limit 1 '
+        '| fields src_ip,latitude,longitude,country,city) inner '
+        '| stats by (latitude,longitude,country,city) sum(requests) as requests '
+        '| sort by (requests desc) limit 1000'
+    )
+    return {
+        "id": 1008,
+        "title": OVERVIEW_IDS[1008],
+        "type": "geomap",
+        "description": "按公网源 IP 估算位置。圆点大小表示请求量。[地理数据由 DB-IP 提供](https://db-ip.com/)。",
+        "links": [{"title": "地理数据由 DB-IP 提供", "url": "https://db-ip.com/", "targetBlank": True}],
+        "datasource": datasource,
+        "gridPos": {"x": 0, "y": 12, "w": 24, "h": 12},
+        "targets": [{"refId": "A", "datasource": datasource, "queryType": "instant",
+                     "maxLines": 1000, "expr": query}],
+        "transformations": [
+            {"id": "extractFields", "options": {"source": "labels", "format": "auto",
+                                                  "replace": False}},
+            {"id": "convertFieldType", "options": {"conversions": [
+                {"targetField": name, "destinationType": "number"}
+                for name in ("latitude", "longitude", "requests")
+            ]}},
+            {"id": "filterFieldsByName", "options": {"include": {"names": [
+                "latitude", "longitude", "country", "city", "requests"
+            ]}}},
+        ],
+        "options": {
+            "view": {"id": "zero", "zoom": 1},
+            "controls": {"showZoom": True, "showAttribution": True},
+            "basemap": {"type": "default", "name": "底图"},
+            "layers": [{
+                "type": "markers", "name": "公网访问",
+                "location": {"mode": "coords", "latitude": "latitude", "longitude": "longitude"},
+                "config": {"showLegend": True, "style": {
+                    "color": {"fixed": "blue"},
+                    "size": {"field": "requests", "fixed": 7, "min": 5, "max": 22},
+                    "opacity": 0.75,
+                }},
+                "tooltip": True,
+            }],
+        },
+    }
+
+
+def augment(dashboard, *, geolocation=False):
     panels = dashboard["panels"]
     table = next(p for p in panels if p.get("id") == 1 and p["type"] == "table")
     target = table["targets"][0]
@@ -90,6 +139,8 @@ def augment(dashboard):
               f'{base} | stats by (site) rate() if (status:~"^5[0-9]{{2}}$") as errors',
               (12, 4, 12, 8), unit="reqps", legend="{{site}}"),
     ])
+    if geolocation:
+        overview.append(access_map(datasource, base))
 
     original = []
     for entry in panels:
@@ -99,7 +150,8 @@ def augment(dashboard):
                 raise ValueError(f"Panel {panel_id} is already in use")
         else:
             original.append(entry)
-    gap = max(0, 12 - min(entry["gridPos"]["y"] for entry in original))
+    bottom = max(p["gridPos"]["y"] + p["gridPos"]["h"] for p in overview)
+    gap = max(0, bottom - min(entry["gridPos"]["y"] for entry in original))
     for entry in original:
         entry["gridPos"]["y"] += gap
     dashboard["panels"] = overview + original
@@ -109,8 +161,9 @@ def augment(dashboard):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, help="Existing provisioned dashboard JSON")
+    parser.add_argument("--geolocation", action="store_true", help="Show the GeoIP access map")
     args = parser.parse_args()
-    dashboard = augment(json.loads(args.source.read_text(encoding="utf-8")))
+    dashboard = augment(json.loads(args.source.read_text(encoding="utf-8")), geolocation=args.geolocation)
     print(json.dumps(dashboard, ensure_ascii=False, indent=2))
 
 
